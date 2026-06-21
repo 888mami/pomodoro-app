@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>ポモドーロタイマー</title>
+
+<!-- PWA: manifest -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e2725b">
+
+<!-- iOS: ホーム画面追加で全画面アプリ風に動作させるための設定 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ポモドーロ">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+
+<!-- Android Chrome 用 -->
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<style>
+  :root{
+    --bg:#fdf6f0;
+    --card:#ffffff;
+    --accent:#e2725b;
+    --accent-dark:#c75a45;
+    --accent-soft:#f7d9d0;
+    --break:#5b9279;
+    --break-soft:#d9ece2;
+    --text:#3a312c;
+    --sub:#8a7e76;
+    --border:#ece3db;
+    --shadow:0 4px 16px rgba(60,40,30,0.08);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{
+    overscroll-behavior:none;
+  }
+  body{
+    margin:0;
+    font-family:"Hiragino Sans","Yu Gothic",-apple-system,BlinkMacSystemFont,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    display:flex;
+    justify-content:center;
+    padding:calc(24px + env(safe-area-inset-top)) 16px calc(60px + env(safe-area-inset-bottom));
+    min-height:100vh;
+    min-height:100dvh;
+    -webkit-user-select:none;
+    user-select:none;
+  }
+  .app{
+    width:100%;
+    max-width:480px;
+  }
+  h1{
+    text-align:center;
+    font-size:22px;
+    font-weight:600;
+    margin:8px 0 20px;
+    letter-spacing:0.02em;
+  }
+  .tabs{
+    display:flex;
+    background:var(--card);
+    border-radius:14px;
+    padding:4px;
+    margin-bottom:20px;
+    box-shadow:var(--shadow);
+  }
+  .tab{
+    flex:1;
+    text-align:center;
+    padding:10px 0;
+    border-radius:10px;
+    cursor:pointer;
+    font-size:14px;
+    font-weight:600;
+    color:var(--sub);
+    transition:all 0.2s;
+    user-select:none;
+  }
+  .tab.active{
+    background:var(--accent);
+    color:#fff;
+  }
+  .panel{display:none;}
+  .panel.active{display:block;}
+
+  /* ---- Timer Card ---- */
+  .timer-card{
+    background:var(--card);
+    border-radius:20px;
+    padding:28px 24px 24px;
+    box-shadow:var(--shadow);
+    text-align:center;
+  }
+  .mode-label{
+    display:inline-block;
+    font-size:13px;
+    font-weight:600;
+    padding:5px 14px;
+    border-radius:20px;
+    margin-bottom:18px;
+    background:var(--accent-soft);
+    color:var(--accent-dark);
+    transition:all 0.3s;
+  }
+  .mode-label.break{
+    background:var(--break-soft);
+    color:var(--break);
+  }
+  .ring-wrap{
+    position:relative;
+    width:240px;
+    height:240px;
+    margin:0 auto 20px;
+  }
+  svg{transform:rotate(-90deg);}
+  .ring-bg{fill:none;stroke:var(--border);stroke-width:10;}
+  .ring-fg{
+    fill:none;
+    stroke:var(--accent);
+    stroke-width:10;
+    stroke-linecap:round;
+    transition:stroke-dashoffset 0.3s linear, stroke 0.3s;
+  }
+  .ring-fg.break{stroke:var(--break);}
+  .time-display{
+    position:absolute;
+    top:0;left:0;right:0;bottom:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+  }
+  .time-text{
+    font-size:48px;
+    font-weight:700;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:0.02em;
+  }
+  .session-count{
+    font-size:12px;
+    color:var(--sub);
+    margin-top:4px;
+  }
+  .controls{
+    display:flex;
+    justify-content:center;
+    gap:12px;
+    margin-top:8px;
+  }
+  button{
+    font-family:inherit;
+    border:none;
+    cursor:pointer;
+    transition:transform 0.1s, opacity 0.2s, background 0.2s;
+  }
+  button:active{transform:scale(0.96);}
+  .btn-main{
+    background:var(--accent);
+    color:#fff;
+    font-size:15px;
+    font-weight:600;
+    padding:13px 36px;
+    border-radius:30px;
+  }
+  .btn-main.break-mode{background:var(--break);}
+  .btn-sub{
+    background:var(--bg);
+    color:var(--text);
+    font-size:15px;
+    font-weight:600;
+    padding:13px 22px;
+    border-radius:30px;
+    border:1px solid var(--border);
+  }
+  .today-summary{
+    margin-top:18px;
+    font-size:13px;
+    color:var(--sub);
+  }
+  .today-summary b{color:var(--accent-dark);font-size:15px;}
+
+  /* ---- Settings ---- */
+  .settings-card{
+    background:var(--card);
+    border-radius:20px;
+    padding:22px 22px 8px;
+    box-shadow:var(--shadow);
+  }
+  .setting-row{
+    margin-bottom:20px;
+  }
+  .setting-row label{
+    display:flex;
+    justify-content:space-between;
+    font-size:14px;
+    font-weight:600;
+    margin-bottom:10px;
+  }
+  .setting-row .val{color:var(--accent-dark);}
+  input[type=range]{
+    width:100%;
+    accent-color:var(--accent);
+    height:6px;
+  }
+  .hint{
+    font-size:12px;
+    color:var(--sub);
+    margin-top:18px;
+    padding-bottom:18px;
+    line-height:1.6;
+  }
+
+  /* ---- Calendar ---- */
+  .calendar-card{
+    background:var(--card);
+    border-radius:20px;
+    padding:20px 18px 18px;
+    box-shadow:var(--shadow);
+  }
+  .cal-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:14px;
+  }
+  .cal-header .month-label{
+    font-size:16px;
+    font-weight:600;
+  }
+  .cal-nav{
+    background:var(--bg);
+    border:1px solid var(--border);
+    width:32px;height:32px;
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:16px;
+    color:var(--text);
+  }
+  .cal-grid{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:4px;
+    text-align:center;
+  }
+  .cal-grid .dow{
+    font-size:11px;
+    color:var(--sub);
+    font-weight:600;
+    padding-bottom:6px;
+  }
+  .cal-day{
+    position:relative;
+    aspect-ratio:1/1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:10px;
+    font-size:13px;
+    color:var(--text);
+  }
+  .cal-day.empty{visibility:hidden;}
+  .cal-day.today{
+    border:1.5px solid var(--accent);
+    font-weight:700;
+  }
+  .cal-day .count-badge{
+    position:absolute;
+    bottom:2px;
+    font-size:9px;
+    font-weight:700;
+    color:var(--accent-dark);
+  }
+  .cal-day.has-1{background:var(--accent-soft);}
+  .cal-day.has-2{background:#f0bba9;}
+  .cal-day.has-3{background:var(--accent);color:#fff;}
+  .cal-day.has-3 .count-badge{color:#fff;}
+  .cal-legend{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    margin-top:16px;
+    font-size:11px;
+    color:var(--sub);
+  }
+  .legend-box{
+    width:12px;height:12px;border-radius:4px;
+  }
+  .stats-row{
+    display:flex;
+    gap:10px;
+    margin-top:18px;
+  }
+  .stat-box{
+    flex:1;
+    background:var(--bg);
+    border-radius:12px;
+    padding:12px 8px;
+    text-align:center;
+  }
+  .stat-box .num{
+    font-size:20px;
+    font-weight:700;
+    color:var(--accent-dark);
+  }
+  .stat-box .lbl{
+    font-size:11px;
+    color:var(--sub);
+    margin-top:2px;
+  }
+  .day-detail{
+    margin-top:16px;
+    padding-top:14px;
+    border-top:1px solid var(--border);
+    font-size:13px;
+    color:var(--sub);
+    text-align:center;
+  }
+  .day-detail b{color:var(--text);}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🍅 ポモドーロタイマー</h1>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="timer">タイマー</div>
+    <div class="tab" data-tab="settings">設定</div>
+    <div class="tab" data-tab="calendar">カレンダー</div>
+  </div>
+
+  <!-- Timer Panel -->
+  <div class="panel active" id="panel-timer">
+    <div class="timer-card">
+      <div class="mode-label" id="modeLabel">集中タイム</div>
+      <div class="ring-wrap">
+        <svg width="240" height="240" viewBox="0 0 240 240">
+          <circle class="ring-bg" cx="120" cy="120" r="105"></circle>
+          <circle class="ring-fg" id="ringFg" cx="120" cy="120" r="105"
+            stroke-dasharray="659.7" stroke-dashoffset="0"></circle>
+        </svg>
+        <div class="time-display">
+          <div class="time-text" id="timeText">25:00</div>
+          <div class="session-count" id="sessionCount">セッション 1</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn-main" id="startPauseBtn">開始</button>
+        <button class="btn-sub" id="resetBtn">リセット</button>
+      </div>
+      <div class="today-summary">
+        今日の達成回数: <b id="todayCountInline">0</b> 回
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Panel -->
+  <div class="panel" id="panel-settings">
+    <div class="settings-card">
+      <div class="setting-row">
+        <label>集中時間 <span class="val" id="workVal">25 分</span></label>
+        <input type="range" id="workRange" min="5" max="60" step="5" value="25">
+      </div>
+      <div class="setting-row">
+        <label>短い休憩 <span class="val" id="shortBreakVal">5 分</span></label>
+        <input type="range" id="shortBreakRange" min="1" max="30" step="1" value="5">
+      </div>
+      <div class="setting-row">
+        <label>長い休憩 <span class="val" id="longBreakVal">15 分</span></label>
+        <input type="range" id="longBreakRange" min="5" max="45" step="5" value="15">
+      </div>
+      <div class="setting-row">
+        <label>長い休憩までのセッション数 <span class="val" id="cycleVal">4 回</span></label>
+        <input type="range" id="cycleRange" min="2" max="8" step="1" value="4">
+      </div>
+      <div class="hint">
+        設定はすぐにタイマーへ反映されます（タイマー実行中に変更した場合は、リセット後に新しい時間が適用されます）。
+      </div>
+    </div>
+  </div>
+
+  <!-- Calendar Panel -->
+  <div class="panel" id="panel-calendar">
+    <div class="calendar-card">
+      <div class="cal-header">
+        <div class="cal-nav" id="prevMonth">‹</div>
+        <div class="month-label" id="monthLabel">2026年6月</div>
+        <div class="cal-nav" id="nextMonth">›</div>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-legend">
+        <span class="legend-box" style="background:var(--border)"></span>0回
+        <span class="legend-box" style="background:var(--accent-soft)"></span>1回
+        <span class="legend-box" style="background:#f0bba9"></span>2回
+        <span class="legend-box" style="background:var(--accent)"></span>3回以上
+      </div>
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="num" id="statMonthTotal">0</div>
+          <div class="lbl">今月の合計</div>
+        </div>
+        <div class="stat-box">
+          <div class="num" id="statStreak">0</div>
+          <div class="lbl">連続日数</div>
+        </div>
+        <div class="stat-box">
+          <div class="num" id="statAllTotal">0</div>
+          <div class="lbl">累計回数</div>
+        </div>
+      </div>
+      <div class="day-detail" id="dayDetail">日付をタップすると詳細が見れます</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------- State ----------
+  const STORAGE_KEY = "pomodoro_records_v1";
+  const SETTINGS_KEY = "pomodoro_settings_v1";
+
+  let settings = {
+    work: 25,
+    shortBreak: 5,
+    longBreak: 15,
+    cycle: 4
+  };
+  try{
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+    if(saved) settings = Object.assign(settings, saved);
+  }catch(e){}
+
+  let records = {}; // { "2026-06-21": count }
+  try{
+    records = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  }catch(e){ records = {}; }
+
+  function saveSettings(){
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }
+  function saveRecords(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  }
+  function todayKey(d){
+    d = d || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth()+1).padStart(2,"0");
+    const day = String(d.getDate()).padStart(2,"0");
+    return `${y}-${m}-${day}`;
+  }
+
+  // ---------- Tabs ----------
+  const tabs = document.querySelectorAll(".tab");
+  const panels = {
+    timer: document.getElementById("panel-timer"),
+    settings: document.getElementById("panel-settings"),
+    calendar: document.getElementById("panel-calendar")
+  };
+  tabs.forEach(t=>{
+    t.addEventListener("click", ()=>{
+      tabs.forEach(x=>x.classList.remove("active"));
+      t.classList.add("active");
+      Object.values(panels).forEach(p=>p.classList.remove("active"));
+      panels[t.dataset.tab].classList.add("active");
+      if(t.dataset.tab === "calendar") renderCalendar();
+    });
+  });
+
+  // ---------- Timer Logic ----------
+  // mode: "work" | "short" | "long"
+  let mode = "work";
+  let sessionsCompleted = 0; // completed work sessions in current cycle (resets after long break)
+  let totalWorkInRun = 1;    // session counter shown to user
+
+  let remaining = settings.work * 60;
+  let totalForMode = settings.work * 60;
+  let running = false;
+  let intervalId = null;
+
+  const timeText = document.getElementById("timeText");
+  const sessionCountEl = document.getElementById("sessionCount");
+  const modeLabel = document.getElementById("modeLabel");
+  const ringFg = document.getElementById("ringFg");
+  const startPauseBtn = document.getElementById("startPauseBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const todayCountInline = document.getElementById("todayCountInline");
+
+  const CIRC = 2 * Math.PI * 105; // 659.73...
+
+  function modeMinutes(m){
+    if(m === "work") return settings.work;
+    if(m === "short") return settings.shortBreak;
+    return settings.longBreak;
+  }
+
+  function setMode(newMode, resetRemaining){
+    mode = newMode;
+    totalForMode = modeMinutes(mode) * 60;
+    if(resetRemaining !== false){
+      remaining = totalForMode;
+    }
+    if(mode === "work"){
+      modeLabel.textContent = "集中タイム";
+      modeLabel.classList.remove("break");
+      ringFg.classList.remove("break");
+      startPauseBtn.classList.remove("break-mode");
+    } else {
+      modeLabel.textContent = mode === "short" ? "小休憩" : "長い休憩";
+      modeLabel.classList.add("break");
+      ringFg.classList.add("break");
+      startPauseBtn.classList.add("break-mode");
+    }
+    updateDisplay();
+  }
+
+  function updateDisplay(){
+    const m = Math.floor(remaining / 60);
+    const s = remaining % 60;
+    timeText.textContent = `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+    sessionCountEl.textContent = mode === "work"
+      ? `セッション ${totalWorkInRun}`
+      : `次のセッション ${totalWorkInRun}`;
+    const progress = 1 - (remaining / totalForMode);
+    ringFg.setAttribute("stroke-dasharray", CIRC.toFixed(2));
+    ringFg.setAttribute("stroke-dashoffset", (CIRC * (1 - progress)).toFixed(2));
+    startPauseBtn.textContent = running ? "一時停止" : (remaining === totalForMode ? "開始" : "再開");
+    refreshTodayInline();
+  }
+
+  function refreshTodayInline(){
+    const k = todayKey();
+    todayCountInline.textContent = records[k] || 0;
+  }
+
+  function tick(){
+    remaining -= 1;
+    if(remaining <= 0){
+      handleModeComplete();
+      return;
+    }
+    updateDisplay();
+  }
+
+  function handleModeComplete(){
+    pauseTimer();
+    if(mode === "work"){
+      // record completion
+      const k = todayKey();
+      records[k] = (records[k] || 0) + 1;
+      saveRecords();
+      sessionsCompleted += 1;
+      totalWorkInRun += 1;
+      if(sessionsCompleted % settings.cycle === 0){
+        setMode("long");
+      } else {
+        setMode("short");
+      }
+    } else {
+      setMode("work");
+    }
+    remaining = totalForMode;
+    updateDisplay();
+    playChime();
+  }
+
+  function playChime(){
+    try{
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
+      o.connect(g); g.connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 0.65);
+    }catch(e){}
+  }
+
+  function startTimer(){
+    if(running) return;
+    running = true;
+    intervalId = setInterval(tick, 1000);
+    updateDisplay();
+  }
+  function pauseTimer(){
+    running = false;
+    clearInterval(intervalId);
+    updateDisplay();
+  }
+  function resetTimer(){
+    pauseTimer();
+    remaining = totalForMode;
+    updateDisplay();
+  }
+
+  startPauseBtn.addEventListener("click", ()=>{
+    if(running) pauseTimer();
+    else startTimer();
+  });
+  resetBtn.addEventListener("click", resetTimer);
+
+  // ---------- Settings ----------
+  const workRange = document.getElementById("workRange");
+  const shortBreakRange = document.getElementById("shortBreakRange");
+  const longBreakRange = document.getElementById("longBreakRange");
+  const cycleRange = document.getElementById("cycleRange");
+  const workVal = document.getElementById("workVal");
+  const shortBreakVal = document.getElementById("shortBreakVal");
+  const longBreakVal = document.getElementById("longBreakVal");
+  const cycleVal = document.getElementById("cycleVal");
+
+  function loadSettingsToUI(){
+    workRange.value = settings.work;
+    shortBreakRange.value = settings.shortBreak;
+    longBreakRange.value = settings.longBreak;
+    cycleRange.value = settings.cycle;
+    workVal.textContent = `${settings.work} 分`;
+    shortBreakVal.textContent = `${settings.shortBreak} 分`;
+    longBreakVal.textContent = `${settings.longBreak} 分`;
+    cycleVal.textContent = `${settings.cycle} 回`;
+  }
+
+  function applySettingChange(){
+    saveSettings();
+    // If timer not running and currently showing full duration for this mode, refresh display to new value
+    if(!running && remaining === totalForMode){
+      totalForMode = modeMinutes(mode) * 60;
+      remaining = totalForMode;
+      updateDisplay();
+    } else if(!running){
+      // not running but mid-way; just update totalForMode reference time, keep remaining capped
+      totalForMode = modeMinutes(mode) * 60;
+      if(remaining > totalForMode) remaining = totalForMode;
+      updateDisplay();
+    }
+  }
+
+  workRange.addEventListener("input", ()=>{
+    settings.work = parseInt(workRange.value, 10);
+    workVal.textContent = `${settings.work} 分`;
+    applySettingChange();
+  });
+  shortBreakRange.addEventListener("input", ()=>{
+    settings.shortBreak = parseInt(shortBreakRange.value, 10);
+    shortBreakVal.textContent = `${settings.shortBreak} 分`;
+    applySettingChange();
+  });
+  longBreakRange.addEventListener("input", ()=>{
+    settings.longBreak = parseInt(longBreakRange.value, 10);
+    longBreakVal.textContent = `${settings.longBreak} 分`;
+    applySettingChange();
+  });
+  cycleRange.addEventListener("input", ()=>{
+    settings.cycle = parseInt(cycleRange.value, 10);
+    cycleVal.textContent = `${settings.cycle} 回`;
+    applySettingChange();
+  });
+
+  // ---------- Calendar ----------
+  let calYear, calMonth; // calMonth: 0-11
+  const now = new Date();
+  calYear = now.getFullYear();
+  calMonth = now.getMonth();
+
+  const monthLabel = document.getElementById("monthLabel");
+  const calGrid = document.getElementById("calGrid");
+  const statMonthTotal = document.getElementById("statMonthTotal");
+  const statStreak = document.getElementById("statStreak");
+  const statAllTotal = document.getElementById("statAllTotal");
+  const dayDetail = document.getElementById("dayDetail");
+
+  document.getElementById("prevMonth").addEventListener("click", ()=>{
+    calMonth -= 1;
+    if(calMonth < 0){ calMonth = 11; calYear -= 1; }
+    renderCalendar();
+  });
+  document.getElementById("nextMonth").addEventListener("click", ()=>{
+    calMonth += 1;
+    if(calMonth > 11){ calMonth = 0; calYear += 1; }
+    renderCalendar();
+  });
+
+  function dowClass(c){
+    if(c >= 3) return "has-3";
+    if(c === 2) return "has-2";
+    if(c === 1) return "has-1";
+    return "";
+  }
+
+  function renderCalendar(){
+    monthLabel.textContent = `${calYear}年${calMonth+1}月`;
+    calGrid.innerHTML = "";
+    const dows = ["日","月","火","水","木","金","土"];
+    dows.forEach(d=>{
+      const el = document.createElement("div");
+      el.className = "dow";
+      el.textContent = d;
+      calGrid.appendChild(el);
+    });
+
+    const firstDay = new Date(calYear, calMonth, 1).getDay();
+    const daysInMonth = new Date(calYear, calMonth+1, 0).getDate();
+    const todayStr = todayKey();
+
+    for(let i=0;i<firstDay;i++){
+      const el = document.createElement("div");
+      el.className = "cal-day empty";
+      calGrid.appendChild(el);
+    }
+
+    let monthTotal = 0;
+    for(let day=1; day<=daysInMonth; day++){
+      const dateObj = new Date(calYear, calMonth, day);
+      const key = todayKey(dateObj);
+      const count = records[key] || 0;
+      monthTotal += count;
+
+      const el = document.createElement("div");
+      el.className = "cal-day " + dowClass(count);
+      if(key === todayStr) el.classList.add("today");
+      el.innerHTML = `<span>${day}</span>`;
+      if(count > 0){
+        const badge = document.createElement("span");
+        badge.className = "count-badge";
+        badge.textContent = count;
+        el.appendChild(badge);
+      }
+      el.addEventListener("click", ()=>{
+        dayDetail.innerHTML = `<b>${calYear}年${calMonth+1}月${day}日</b>: ${count} 回 達成`;
+      });
+      calGrid.appendChild(el);
+    }
+
+    statMonthTotal.textContent = monthTotal;
+
+    // streak calculation (consecutive days up to today with count>0)
+    let streak = 0;
+    let cursor = new Date();
+    while(true){
+      const k = todayKey(cursor);
+      if((records[k] || 0) > 0){
+        streak += 1;
+        cursor.setDate(cursor.getDate()-1);
+      } else {
+        break;
+      }
+    }
+    statStreak.textContent = streak;
+
+    let allTotal = 0;
+    Object.values(records).forEach(v=> allTotal += v);
+    statAllTotal.textContent = allTotal;
+
+    dayDetail.textContent = "日付をタップすると詳細が見れます";
+  }
+
+  // ---------- Init ----------
+  loadSettingsToUI();
+  setMode("work");
+  refreshTodayInline();
+  renderCalendar();
+
+  // ---------- PWA: Service Worker registration ----------
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", ()=>{
+      navigator.serviceWorker.register("sw.js").catch(()=>{});
+    });
+  }
+})();
+</script>
+</body>
+</html>
